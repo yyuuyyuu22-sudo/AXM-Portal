@@ -1,1 +1,286 @@
-<!DOCTYPE html><html lang="ar" dir="rtl"><head>    <meta charset="UTF-8">    <meta name="viewport" content="width=device-width, initial-scale=1.0">    <title>AXM Sovereign Portal</title>    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>    <style>        /* تصميم سيادي بسيط (Hacker/Gold Theme) */        body { background-color: #0a0a0a; color: #e0e0e0; font-family: 'Courier New', monospace; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }        .container { background: #111; padding: 40px; border: 1px solid #333; border-radius: 10px; box-shadow: 0 0 20px rgba(255, 215, 0, 0.1); width: 400px; text-align: center; }        h1 { color: #FFD700; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 2px; }        input { width: 90%; padding: 15px; margin: 10px 0; background: #222; border: 1px solid #444; color: #fff; font-size: 16px; border-radius: 5px; text-align: center; }        button { width: 100%; padding: 15px; margin-top: 20px; background: #FFD700; color: #000; font-weight: bold; border: none; cursor: pointer; font-size: 18px; border-radius: 5px; transition: 0.3s; }        button:hover { background: #ffc107; box-shadow: 0 0 15px #FFD700; }        .status { margin-top: 20px; font-size: 14px; color: #888; }        .loader { display: none; color: #00ff00; }    </style></head><body>    <div class="container">        <h1>AXM Sovereign</h1>        <p>بوابة الاستحواذ المباشر</p>                <div id="wallet-section">            <button id="connectBtn" onclick="connectWallet()">🔗 ربط المحفظة</button>        </div>        <div id="buy-section" style="display:none;">            <p>رصيدك من الدولار: <span id="usdtBalance">0</span> USDT</p>            <input type="number" id="amount" placeholder="أدخل مبلغ الاستثمار (USDT)">            <button onclick="buyAXM()">⚡ تنفيذ الشراء</button>        </div>        <p class="status" id="statusMsg">في انتظار الاتصال...</p>    </div>    <script>        // --- البيانات السيادية (تم ملؤها مسبقاً) ---        const AXM_ADDRESS = "0x89f4134170846936d5fca6d259dbfa3a83d627f7"; // عقدك        const USDT_ADDRESS = "0xc2132D05D31c914a87C6611C10748AEb04B58e8F"; // الدولار على بوليجون                // --- الحد الأدنى من الوظائف (ABI) للتخاطب مع العقود ---        const ERC20_ABI = [            "function approve(address spender, uint256 amount) public returns (bool)",            "function allowance(address owner, address spender) public view returns (uint256)",            "function balanceOf(address account) public view returns (uint256)",            "function decimals() public view returns (uint8)"        ];                const AXM_ABI = [            "function buyFromContract(uint256 _usdtAmount) public"        ];        let provider, signer, userAddress;        async function connectWallet() {            if (window.ethereum) {                try {                    provider = new ethers.providers.Web3Provider(window.ethereum);                    await provider.send("eth_requestAccounts", []);                    signer = provider.getSigner();                    userAddress = await signer.getAddress();                                        document.getElementById("connectBtn").innerText = "✅ متصل: " + userAddress.substring(0,6) + "...";                    document.getElementById("statusMsg").innerText = "المحفظة متصلة. جاهز للإشارة.";                    document.getElementById("buy-section").style.display = "block";                                        // جلب رصيد الدولار                    getUSDTBalance();                                    } catch (err) {                    document.getElementById("statusMsg").innerText = "❌ فشل الاتصال: " + err.message;                }            } else {                alert("يرجى تثبيت MetaMask!");            }        }        async function getUSDTBalance() {            const usdtContract = new ethers.Contract(USDT_ADDRESS, ERC20_ABI, signer);            const balance = await usdtContract.balanceOf(userAddress);            document.getElementById("usdtBalance").innerText = ethers.utils.formatUnits(balance, 6);        }        async function buyAXM() {            const amountInput = document.getElementById("amount").value;            if (!amountInput || amountInput <= 0) {                alert("يرجى إدخال مبلغ صحيح");                return;            }            try {                document.getElementById("statusMsg").innerText = "⏳ جاري المعالجة... يرجى تأكيد المعاملات";                document.getElementById("statusMsg").style.color = "yellow";                const usdtContract = new ethers.Contract(USDT_ADDRESS, ERC20_ABI, signer);                const axmContract = new ethers.Contract(AXM_ADDRESS, AXM_ABI, signer);                // تحويل المبلغ لصيغة البلوكشين (6 خانات للدولار)                const amountWei = ethers.utils.parseUnits(amountInput, 6);                // 1. التحقق من الموافقة (Allowance)                const allowance = await usdtContract.allowance(userAddress, AXM_ADDRESS);                                if (allowance.lt(amountWei)) {                    document.getElementById("statusMsg").innerText = "1/2: يرجى الموافقة على استخدام الدولار (Approve)...";                    const txApprove = await usdtContract.approve(AXM_ADDRESS, amountWei);                    await txApprove.wait();                }                // 2. تنفيذ الشراء                document.getElementById("statusMsg").innerText = "2/2: جاري صك العملات (Buy)...";                const txBuy = await axmContract.buyFromContract(amountWei); // هنا نستدعي الدالة من عقدك                                document.getElementById("statusMsg").innerText = "🚀 جاري توثيق المعاملة في البلوكشين...";                await txBuy.wait();                document.getElementById("statusMsg").innerText = "🎉 تم الشراء بنجاح! الثروة في محفظتك الآن.";                document.getElementById("statusMsg").style.color = "#00ff00";                                // تحديث الرصيد                getUSDTBalance();            } catch (err) {                console.error(err);                document.getElementById("statusMsg").innerText = "❌ خطأ: " + (err.reason || err.message);                document.getElementById("statusMsg").style.color = "red";            }        }    </script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AXM Sovereign Portal</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+    <style>
+        :root {
+            --gold: #D4AF37;
+            --black: #050505;
+            --gray: #151515;
+            --text: #ffffff;
+            --red: #ff4444;
+            --green: #4CAF50;
+        }
+        body {
+            background-color: var(--black);
+            color: var(--text);
+            font-family: 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            background-color: var(--gray);
+            border: 1px solid #333;
+            padding: 30px;
+            border-radius: 15px;
+            width: 100%;
+            max-width: 480px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        /* تأثير ذهبي خفيف */
+        .container::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--gold), transparent);
+        }
+
+        h1 { color: var(--gold); margin-bottom: 5px; letter-spacing: 2px; }
+        .subtitle { font-size: 0.8em; color: #666; margin-bottom: 25px; }
+
+        .price-ticker {
+            font-size: 1.1em;
+            color: var(--green);
+            background: rgba(76, 175, 80, 0.1);
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 25px;
+            border: 1px solid rgba(76, 175, 80, 0.2);
+        }
+
+        /* Tabs Design */
+        .tabs {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 20px;
+            background: #000;
+            border-radius: 8px;
+            padding: 5px;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 10px;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            color: #666;
+            font-weight: bold;
+            transition: 0.3s;
+            border-radius: 5px;
+        }
+        .tab-btn.active {
+            background: var(--gray);
+            color: var(--text);
+            border: 1px solid #333;
+        }
+        .tab-btn.buy-mode.active { color: var(--green); border-color: var(--green); }
+        .tab-btn.sell-mode.active { color: var(--red); border-color: var(--red); }
+
+        /* Inputs */
+        .input-group { margin: 20px 0; text-align: left; }
+        label { display: block; margin-bottom: 8px; font-size: 0.9em; color: #aaa; }
+        input {
+            width: 94%;
+            padding: 15px;
+            background: #0a0a0a;
+            border: 1px solid #333;
+            color: #fff;
+            font-family: inherit;
+            font-size: 1.2em;
+            border-radius: 8px;
+            outline: none;
+        }
+        input:focus { border-color: var(--gold); }
+
+        /* Action Button */
+        .action-btn {
+            background: var(--gold);
+            color: #000;
+            border: none;
+            padding: 18px;
+            font-size: 1.1em;
+            cursor: pointer;
+            width: 100%;
+            font-weight: bold;
+            margin-top: 10px;
+            border-radius: 8px;
+            transition: 0.3s;
+            text-transform: uppercase;
+        }
+        .action-btn:hover { filter: brightness(1.1); }
+        .action-btn:disabled { background: #333; color: #666; cursor: not-allowed; }
+        
+        .sell-btn-style { background: var(--red); color: white; }
+
+        /* Info Links */
+        .status { margin-top: 15px; font-size: 0.85em; color: #888; display: flex; justify-content: space-between; }
+        .links-area { margin-top: 30px; border-top: 1px solid #222; padding-top: 20px; }
+        .ext-link {
+            display: block;
+            margin: 10px 0;
+            color: #555;
+            text-decoration: none;
+            font-size: 0.8em;
+            transition: 0.3s;
+        }
+        .ext-link:hover { color: var(--gold); }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>AXM PROTOCOL</h1>
+        <div class="subtitle">Decentralized Reserve System</div>
+
+        <div class="price-ticker">Peg: 1 USDT = 1 AXM</div>
+
+        <div class="tabs">
+            <button class="tab-btn buy-mode active" onclick="setMode('buy')">BUY AXM</button>
+            <button class="tab-btn sell-mode" onclick="setMode('sell')">SELL AXM</button>
+        </div>
+
+        <button id="connectBtn" class="action-btn" style="background:#222; color:#fff; margin-bottom:15px;">Connect Wallet</button>
+        
+        <div class="status">
+            <span id="walletAddress">Not Connected</span>
+            <span id="balanceDisplay">-- AXM</span>
+        </div>
+
+        <div class="input-group">
+            <label id="inputLabel">Amount in USDT to Spend:</label>
+            <input type="number" id="amountInput" placeholder="0.00">
+        </div>
+
+        <button id="mainBtn" class="action-btn" disabled>ENTER AMOUNT</button>
+
+        <div class="links-area">
+            <a href="https://global.transak.com/" target="_blank" class="ext-link">⛽ Need POL for Gas?</a>
+            <a href="https://polygonscan.com/address/0x89f4134170846936d5fca6d259dbfa3a83d627f7#events" target="_blank" class="ext-link">📜 View Order Book (Ledger)</a>
+        </div>
+    </div>
+
+    <script>
+        const AXM_CONTRACT = "0x89f4134170846936d5fca6d259dbfa3a83d627f7";
+        const USDT_CONTRACT = "0xc2132D05D31c914a87C6611C10748AEb04B58e8F"; 
+
+        let provider, signer, userAddress;
+        let currentMode = 'buy'; // 'buy' or 'sell'
+
+        // ABIs
+        const erc20Abi = [
+            "function approve(address spender, uint256 amount) public returns (bool)",
+            "function balanceOf(address owner) view returns (uint256)",
+            "function allowance(address owner, address spender) view returns (uint256)"
+        ];
+        // نفترض أن دالة البيع اسمها sellToContract، إذا كانت مختلفة يجب تعديلها هنا
+        const axmAbi = [
+            "function buyFromContract(uint256 usdtAmount) public",
+            "function sellToContract(uint256 axmAmount) public" 
+        ];
+
+        async function connectWallet() {
+            if (!window.ethereum) return alert("Install MetaMask!");
+            try {
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                await provider.send("eth_requestAccounts", []);
+                signer = provider.getSigner();
+                userAddress = await signer.getAddress();
+                
+                document.getElementById("connectBtn").style.display = 'none';
+                document.getElementById("walletAddress").innerText = userAddress.substring(0,6) + "...";
+                document.getElementById("mainBtn").disabled = false;
+                document.getElementById("mainBtn").innerText = currentMode === 'buy' ? "BUY AXM" : "SELL AXM";
+                
+                checkBalance();
+            } catch (e) { alert("Connection Error"); }
+        }
+
+        async function checkBalance() {
+            if(!userAddress) return;
+            const axm = new ethers.Contract(AXM_CONTRACT, erc20Abi, provider);
+            const bal = await axm.balanceOf(userAddress);
+            document.getElementById("balanceDisplay").innerText = parseFloat(ethers.utils.formatUnits(bal, 18)).toFixed(2) + " AXM";
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            // Update UI
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector(`.${mode}-mode`).classList.add('active');
+            
+            const btn = document.getElementById("mainBtn");
+            const label = document.getElementById("inputLabel");
+
+            if(mode === 'buy') {
+                label.innerText = "Amount in USDT to Spend:";
+                btn.innerText = "BUY AXM";
+                btn.classList.remove('sell-btn-style');
+            } else {
+                label.innerText = "Amount of AXM to Sell:";
+                btn.innerText = "SELL AXM";
+                btn.classList.add('sell-btn-style');
+            }
+        }
+
+        async function executeTransaction() {
+            const amountVal = document.getElementById("amountInput").value;
+            if(!amountVal || amountVal <= 0) return alert("Enter valid amount");
+
+            const axmContract = new ethers.Contract(AXM_CONTRACT, axmAbi, signer);
+            const usdtContract = new ethers.Contract(USDT_CONTRACT, erc20Abi, signer); // For buying
+            const axmToken = new ethers.Contract(AXM_CONTRACT, erc20Abi, signer); // For selling approval
+
+            try {
+                if (currentMode === 'buy') {
+                    // BUY LOGIC
+                    const amountWei = ethers.utils.parseUnits(amountVal, 6); // USDT 6 decimals
+                    
+                    document.getElementById("mainBtn").innerText = "Approving USDT...";
+                    const txApprove = await usdtContract.approve(AXM_CONTRACT, amountWei);
+                    await txApprove.wait();
+
+                    document.getElementById("mainBtn").innerText = "Swapping...";
+                    const txBuy = await axmContract.buyFromContract(amountWei);
+                    await txBuy.wait();
+                } else {
+                    // SELL LOGIC
+                    const amountWei = ethers.utils.parseUnits(amountVal, 18); // AXM 18 decimals
+
+                    // Check Allowance for AXM
+                    document.getElementById("mainBtn").innerText = "Approving AXM...";
+                    const txApprove = await axmToken.approve(AXM_CONTRACT, amountWei);
+                    await txApprove.wait();
+
+                    document.getElementById("mainBtn").innerText = "Selling...";
+                    const txSell = await axmContract.sellToContract(amountWei);
+                    await txSell.wait();
+                }
+
+                alert("Transaction Successful!");
+                checkBalance();
+                document.getElementById("amountInput").value = "";
+                setMode(currentMode); // Reset Button Text
+
+            } catch (err) {
+                console.error(err);
+                alert("Error: " + (err.reason || err.message));
+                setMode(currentMode);
+            }
+        }
+
+        document.getElementById("connectBtn").addEventListener("click", connectWallet);
+        document.getElementById("mainBtn").addEventListener("click", executeTransaction);
+    </script>
+</body>
+</html>
